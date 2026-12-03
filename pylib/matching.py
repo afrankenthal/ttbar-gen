@@ -14,18 +14,28 @@ Rules for two quarks whose closest jet is the same jet ("conflict"):
   last-wins    the quark with the higher label keeps it (a loop that overwrites)
   greedy       pairs are assigned in order of increasing dR, so the loser can still
                take its next-closest free jet
+For first-wins and last-wins, "lower" and "higher" follow a processing order, which
+need not be the label order: see ORDERS.
 """
 import awkward as ak
 import numpy as np
 
 CONFLICTS = ["closest", "first-wins", "last-wins", "greedy"]
+# Order in which the quarks are processed, for first-wins and last-wins.
+#   label    1, 2, 3, 4, 5, 6: top 1 completely, then top 2
+#   b-first  1, 4, 2, 3, 5, 6: both b quarks, then the W quarks. This is the order a loop
+#            over HyPER's stored particles (t, tbar, W+, W-) and their daughters gives.
+#   w-first  2, 3, 5, 6, 1, 4: the W quarks, then both b quarks
+ORDERS = {"label": [1, 2, 3, 4, 5, 6], "b-first": [1, 4, 2, 3, 5, 6], "w-first": [2, 3, 5, 6, 1, 4]}
 TOP_ORDERS = ["t-first", "tbar-first", "pt", "random"]
 QUARK_FIELDS = ["pid", "pt", "eta", "phi", "m"]
 
 
-def labels_for(q_eta, q_phi, j_eta, j_phi, dr_max, conflict):
+def labels_for(q_eta, q_phi, j_eta, j_phi, dr_max, conflict, order="label"):
     """q_*: (N, 6) in label order; j_*: (N, J), NaN where an event has fewer jets.
     Returns integer labels (N, J)."""
+    rank = np.empty(6, dtype=int)                 # rank[q] = position of quark q in the processing order
+    rank[np.array(ORDERS[order]) - 1] = np.arange(6)
     n, nj = j_eta.shape
     rows = np.arange(n)
     with np.errstate(invalid="ignore"):
@@ -57,9 +67,9 @@ def labels_for(q_eta, q_phi, j_eta, j_phi, dr_max, conflict):
         di, dk = best_dr[:, :, None], best_dr[:, None, :]
         beaten_by = (dk < di) | ((dk == di) & (k < i))
     elif conflict == "first-wins":
-        beaten_by = np.broadcast_to(k < i, same.shape)
+        beaten_by = np.broadcast_to(rank[k] < rank[i], same.shape)
     elif conflict == "last-wins":
-        beaten_by = np.broadcast_to(k > i, same.shape)
+        beaten_by = np.broadcast_to(rank[k] > rank[i], same.shape)
     else:
         raise ValueError("unknown conflict rule %r" % conflict)
     win = valid & ~np.any(same & beaten_by & (i != k), axis=2)
@@ -69,7 +79,7 @@ def labels_for(q_eta, q_phi, j_eta, j_phi, dr_max, conflict):
     return labels
 
 
-def relabel(arrays, dr_max=0.4, conflict="closest", top_order="t-first", rng=None):
+def relabel(arrays, dr_max=0.4, conflict="closest", top_order="t-first", rng=None, order="label"):
     """Return a copy of `arrays` with jet_truthmatch, allMatchedEvent and leastOneMatchedW
     recomputed from the stored quarks."""
     n = len(arrays["jet_pt"])
@@ -102,7 +112,7 @@ def relabel(arrays, dr_max=0.4, conflict="closest", top_order="t-first", rng=Non
     q_eta = np.take_along_axis(q_eta, idx, axis=1)
     q_phi = np.take_along_axis(q_phi, idx, axis=1)
 
-    labels = labels_for(q_eta, q_phi, pad(arrays["jet_eta"]), pad(arrays["jet_phi"]), dr_max, conflict)
+    labels = labels_for(q_eta, q_phi, pad(arrays["jet_eta"]), pad(arrays["jet_phi"]), dr_max, conflict, order)
     real = np.arange(nj)[None, :] < njet[:, None]
     out["jet_truthmatch"] = ak.unflatten(labels[real], njet)
     has = np.stack([np.any(labels == k, axis=1) for k in range(1, 7)], axis=1)

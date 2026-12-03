@@ -144,7 +144,7 @@ T2=${SECONDS}
 jexec python3 code/convert/delphes_to_hyper.py \
     --input delphes.root --output "${TAG}.root" --meta "${TAG}.json" \
     --jet-pt-min "${JET_PT_MIN}" --jet-abs-eta-max "${JET_ABS_ETA_MAX}" \
-    --match-dr "${MATCH_DR}" --top-order "${TOP_ORDER}" --conflict "${MATCH_CONFLICT}" --seed "${SEED}" \
+    --match-dr "${MATCH_DR}" --top-order "${TOP_ORDER}" --conflict "${MATCH_CONFLICT}" --match-order "${MATCH_ORDER:-label}" --seed "${SEED}" \
     --extra "task=${TASK}" --extra "n_requested=${NEVENTS}" --extra "grid_mode=${GRID_MODE}" \
     --extra "seconds_stage_in=${T_STAGE}" --extra "seconds_generation=${T_GEN}" --extra "seconds_delphes=${T_DELPHES}" \
     --extra "hepmc_gz_bytes=${HEPMC_BYTES}" --extra "scratch_after_generation_kb=${SCRATCH_PEAK_KB}" \

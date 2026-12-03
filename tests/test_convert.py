@@ -218,6 +218,15 @@ def main():
     assert matching.labels_for(q_eta, q_phi, j_eta, j_phi, 0.4, "closest").tolist() == [[1, 0, 3]]
     assert matching.labels_for(q_eta, q_phi, j_eta, j_phi, 0.4, "greedy").tolist() == [[1, 2, 3]]
     assert matching.labels_for(q_eta, q_phi, j_eta, j_phi, 0.4, "last-wins").tolist() == [[2, 0, 3]]
+    # processing order: quarks 1 and 4 compete for jet 0; with b-first, quark 2 is processed after both
+    q_phi4 = np.array([[0.0, 2.0, 1.0, 0.05, 3.0, -2.0]])
+    assert matching.labels_for(q_eta, q_phi4, j_eta, j_phi, 0.4, "last-wins", "label").tolist() == [[4, 0, 3]]
+    assert matching.labels_for(q_eta, q_phi4, j_eta, j_phi, 0.4, "first-wins", "label").tolist() == [[1, 0, 3]]
+    q_phi2 = np.array([[2.0, 0.0, 1.0, 0.05, 3.0, -2.0]])          # quarks 2 and 4 compete
+    assert matching.labels_for(q_eta, q_phi2, j_eta, j_phi, 0.4, "last-wins", "label").tolist() == [[4, 0, 3]]
+    assert matching.labels_for(q_eta, q_phi2, j_eta, j_phi, 0.4, "last-wins", "b-first").tolist() == [[2, 0, 3]]
+    assert matching.labels_for(q_eta, q_phi2, j_eta, j_phi, 0.4, "last-wins", "w-first").tolist() == [[4, 0, 3]]
+    assert matching.labels_for(q_eta, q_phi2, j_eta, j_phi, 0.4, "first-wins", "w-first").tolist() == [[2, 0, 3]]
     print("test_convert: OK (%d events in, %d written, %d with a matched W, files in %s)"
           % (len(events), len(expected), m["n_selected"], tmp))
     return dst

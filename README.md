@@ -42,7 +42,7 @@ come from the record, not from MadLAD.
 
 1. **Scale and PDF reweighting off.** It only attaches extra weights to each event.
 2. **NLO grids integrated once** (`GRID_MODE=reuse`) and reused by every task with
-   `generate_events -o -n`. MadLAD integrates from scratch in every job; `GRID_MODE=fresh`
+   `generate_events --only_generation --nocompile`. MadLAD integrates from scratch in every job; `GRID_MODE=fresh`
    does that.
 3. **Shower and Delphes seeds set per task.** MadLAD changes only the matrix-element seed,
    which leaves every job on the same Pythia random-number stream.
@@ -85,6 +85,12 @@ so this is a property of HyPER's matching code that the converter may not reprod
 `scripts/status.py` prints both rates for the new sample; compare them in the pilot,
 and run `validate/rematch_scan.py` to see whether another matching rule reproduces them.
 
+First pilot on Della (2 Dec 2026, 27,000 events, 3,851 selected): the default `closest`
+rule gives a symmetric 61.2% / 61.3%, as expected; `last-wins` in label order gives
+56.8% / 64.3%, the right direction but too large. HyPER's rates look like an overwriting
+rule with a different processing order; `rematch_scan.py` ranks the candidates
+(`--match-order label | b-first | w-first`).
+
 ## Re-matching without regenerating
 
 Per-task files in `$OUTDIR/raw` (in subfolders of 1,000 tasks: `raw/000`, `raw/001`, ...)
@@ -101,7 +107,8 @@ python3 scripts/merge.py $OUTDIR/raw $OUTDIR/merged_v2 --rematch --conflict last
 ```
 
 Rules for two quarks closest to the same jet: `closest`, `first-wins`, `last-wins`,
-`greedy` (the loser takes its next-closest free jet). Keep `$OUTDIR/raw` until the
+`greedy` (the loser takes its next-closest free jet). For `first-wins` and `last-wins`,
+`--match-order` sets the order in which the quarks are processed. Keep `$OUTDIR/raw` until the
 matching convention is settled. What still needs new events: any change to the jet
 or b-tag selection, or to which generator-record quarks are stored.
 
@@ -159,7 +166,7 @@ HyPER's test file stays the test set for every number quoted against published r
 | Item | Risk |
 |---|---|
 | `container/madlad-hyper.def` | the Dockerfile with the same steps builds; the definition file itself has not completed a build |
-| `generate_events -o -n -f` reusing a relocated process directory | standard gridpack practice, untested here; fall back to `GRID_MODE=fresh` |
+| `generate_events --only_generation --nocompile -f` reusing a relocated process directory | standard gridpack practice, untested here; fall back to `GRID_MODE=fresh` |
 | MadSpin and the shower running under `-f` | the job fails with a clear message if no showered file appears under `Events/*_decayed_*` |
 | `rnd_seed` key in the shower card | checked by `00_setup.sh` before any job runs |
 | Generator-record layout assumed by `find_decay` | the converter stops if more than 1% of events lack the t -> b W(-> q q) record |

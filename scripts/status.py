@@ -67,8 +67,10 @@ def main():
         print("peak scratch per task %.1f GB (after generation; the uncompressed HepMC file is larger while it is written)"
               % (max(m.get("scratch_after_generation_kb", 0) for m in timed) / 1e6))
         need_gen = a.target_selected / eff
-        print("for %d selected       %.0fM generated, about %.0f core-hours"
-              % (a.target_selected, need_gen / 1e6, need_gen * sec / ev * cores / 3600.0))
+        print("for %d selected       %.0fM generated; %.0f hours of wall time summed over tasks"
+              % (a.target_selected, need_gen / 1e6, need_gen * sec / ev / 3600.0))
+        print("                      (core-hours = that times the cores per task; these tasks were given %d,"
+              " but most of the work is single-threaded)" % cores)
     if short:
         print("WARNING: %d tasks read fewer events than requested: %s" % (len(short), short[:20]))
 

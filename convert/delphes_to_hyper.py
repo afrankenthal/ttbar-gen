@@ -166,7 +166,7 @@ def convert_chunk(arr, opts, rng, counts):
     arrays.update({k: np.asarray(v) for k, v in ev.items()})
     # Labels and the matched-W flag. Every event passing the jet and b-tag cuts is
     # written, flagged; scripts/merge.py applies the matched-W requirement.
-    arrays = matching.relabel(arrays, opts.match_dr, opts.conflict, opts.top_order, rng)
+    arrays = matching.relabel(arrays, opts.match_dr, opts.conflict, opts.top_order, rng, opts.match_order)
     for key, val in matching.summary(arrays).items():
         if key == "n_events":
             counts["n_prematch"] += val
@@ -190,6 +190,8 @@ def main():
                     help="what happens when two quarks are closest to the same jet (see pylib/matching.py)")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--step", type=int, default=2000, help="events read per chunk")
+    ap.add_argument("--match-order", choices=sorted(matching.ORDERS), default="label",
+                    help="order in which quarks are processed, for first-wins and last-wins")
     ap.add_argument("--max-truth-fail-frac", type=float, default=0.01,
                     help="exit with an error if more than this fraction of events lacks the t -> b W(-> q q) record")
     ap.add_argument("--extra", action="append", default=[], help="key=value copied into the JSON")
@@ -223,7 +225,7 @@ def main():
 
     meta = dict(counts)
     meta.update({"seed": opts.seed, "jet_pt_min": opts.jet_pt_min, "jet_abs_eta_max": opts.jet_abs_eta_max,
-                 "match_dr": opts.match_dr, "top_order": opts.top_order, "conflict": opts.conflict,
+                 "match_dr": opts.match_dr, "top_order": opts.top_order, "conflict": opts.conflict, "match_order": opts.match_order,
                  "seconds_convert": round(time.time() - t0, 1),
                  "uproot": uproot.__version__, "awkward": ak.__version__})
     for item in opts.extra:

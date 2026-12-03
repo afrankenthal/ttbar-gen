@@ -61,6 +61,10 @@ if [[ ! -d "${BUILD}/MadLAD/.git" ]]; then
 fi
 git -C "${BUILD}/MadLAD" checkout --quiet "${MADLAD_COMMIT}"
 cp "${TTGEN_ROOT}/process/ttbar-allhad-hyper.yaml" "${BUILD}/MadLAD/processes/"
+# MadLAD writes two type hints in a form that Python older than 3.10 cannot evaluate
+# (List|str). Deferring annotation evaluation in that one file makes it import on 3.7+.
+MADLAD_DL="${BUILD}/MadLAD/madlad/container/download.py"
+grep -q "^from __future__ import annotations" "${MADLAD_DL}" || sed -i '1i from __future__ import annotations' "${MADLAD_DL}"
 
 # ---- 2. Delphes card: MadLAD's ATLAS card with a slimmed output tree -----------
 python3 "${TTGEN_ROOT}/scripts/make_slim_card.py" \

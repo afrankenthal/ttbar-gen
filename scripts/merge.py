@@ -2,7 +2,7 @@
 """Merge per-task files into shards in HyPER's layout, in task order.
 
 usage: merge.py <raw dir> <out dir> [--shard-size N] [--holdout N] [--prefix NAME]
-                [--rematch --match-dr R --conflict RULE --top-order ORDER] [--keep-quarks]
+                [--rematch --match-dr R --conflict RULE --match-order ORDER --top-order ORDER] [--keep-quarks]
 
 Per-task files hold every event that passed the jet and b-tag cuts. This step keeps
 the ones with at least one matched W and drops the stored quarks, which is HyPER's
@@ -41,6 +41,7 @@ def main():
     ap.add_argument("--match-dr", type=float, default=0.4)
     ap.add_argument("--conflict", choices=matching.CONFLICTS, default="closest")
     ap.add_argument("--top-order", choices=matching.TOP_ORDERS, default="t-first")
+    ap.add_argument("--match-order", choices=sorted(matching.ORDERS), default="label")
     ap.add_argument("--keep-quarks", action="store_true", help="keep the quark_* branches in the output")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
@@ -55,7 +56,8 @@ def main():
     state = {"i": -1, "writer": None, "room": 0, "name": None, "pending": [], "n_pending": 0}
     manifest = {"shards": [], "source_files": len(files), "rematch": a.rematch}
     if a.rematch:
-        manifest.update({"match_dr": a.match_dr, "conflict": a.conflict, "top_order": a.top_order})
+        manifest.update({"match_dr": a.match_dr, "conflict": a.conflict, "top_order": a.top_order,
+                         "match_order": a.match_order})
     rng = np.random.default_rng(12345)
     seen = 0
 
@@ -87,7 +89,7 @@ def main():
         if a.rematch:
             if "quark_eta" not in arrays:
                 raise SystemExit("merge: %s has no stored quarks; --rematch needs per-task files" % path)
-            arrays = matching.relabel(arrays, a.match_dr, a.conflict, a.top_order, rng)
+            arrays = matching.relabel(arrays, a.match_dr, a.conflict, a.top_order, rng, a.match_order)
         arrays = matching.select(arrays, np.asarray(arrays["leastOneMatchedW"]) > 0)
         if not a.keep_quarks:
             arrays = hyperio.drop_quarks(arrays)

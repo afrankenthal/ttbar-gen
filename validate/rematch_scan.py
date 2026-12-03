@@ -45,14 +45,25 @@ def main():
     print("%-24s %9s %6.1f%% %6.1f%% %6.1f%%   %s" % ("HyPER (published file)", "", HYPER["top1"], HYPER["top2"],
                                                     HYPER["all"], "  ".join("%.1f" % x for x in HYPER["labels"])))
     rng = np.random.default_rng(1)
-    for top_order in ["t-first", "random"]:
-        for conflict in matching.CONFLICTS:
-            s = matching.summary(matching.relabel(arrays, a.match_dr, conflict, top_order, rng))
-            sel = float(max(s["n_selected"], 1))
-            print("%-24s %8.1f%% %6.1f%% %6.1f%% %6.1f%%   %s"
-                  % ("%s, %s" % (conflict, top_order), 100 * s["n_selected"] / float(s["n_events"]),
-                     100 * s["n_top1_matched"] / sel, 100 * s["n_top2_matched"] / sel, 100 * s["n_all_matched"] / sel,
-                     "  ".join("%.1f" % (100 * x / sel) for x in s["n_label_present"])))
+    rules = [("closest", "label"), ("greedy", "label")]
+    rules += [(c, o) for c in ("last-wins", "first-wins") for o in ("label", "b-first", "w-first")]
+    rows = []
+    for conflict, order in rules:
+        s = matching.summary(matching.relabel(arrays, a.match_dr, conflict, "t-first", rng, order))
+        sel = float(max(s["n_selected"], 1))
+        got = [100 * s["n_top1_matched"] / sel, 100 * s["n_top2_matched"] / sel, 100 * s["n_all_matched"] / sel]
+        labels = [100 * x / sel for x in s["n_label_present"]]
+        # distance to HyPER's six label rates, in units of the statistical error of this sample
+        err = [max(np.sqrt(p * (100 - p) / sel), 1e-9) for p in HYPER["labels"]]
+        chi2 = sum(((g - h) / e) ** 2 for g, h, e in zip(labels, HYPER["labels"], err))
+        name = conflict if conflict in ("closest", "greedy") else "%s, %s" % (conflict, order)
+        rows.append((chi2, name))
+        print("%-24s %8.1f%% %6.1f%% %6.1f%% %6.1f%%   %s   chi2/6 = %.1f"
+              % (name, 100 * s["n_selected"] / float(s["n_events"]), got[0], got[1], got[2],
+                 "  ".join("%.1f" % x for x in labels), chi2 / 6.0))
+    print("\nclosest to HyPER's six label rates: %s" % min(rows)[1])
+    print("(chi2/6 compares the six label rates with HyPER's using this sample's statistical errors only;")
+    print(" the labels are correlated, so read it as a ranking, not a probability. All rows use t-first.)")
     print("\n'matched W' is the share of stored events kept by the matched-W requirement; the other")
     print("columns are relative to the kept events, as in HyPER's file.")
 
