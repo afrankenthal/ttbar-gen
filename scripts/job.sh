@@ -90,7 +90,7 @@ python3 code/scripts/set_card.py shower "${PROC_NAME}/Cards/shower_card.dat" "rn
 
 if [[ "${GRID_MODE}" == "reuse" ]]; then
     # -o: skip the grid setup and generate from the stored grids; -n: do not recompile.
-    printf 'set run_mode 2\nset nb_core %s\nlaunch %s -i\ngenerate_events -o -n -f\n' "${NCORES}" "${PROC_NAME}" > mg5_exec_card
+    printf 'set run_mode 2\nset nb_core %s\nlaunch %s -i\ngenerate_events --only_generation --nocompile -f\n' "${NCORES}" "${PROC_NAME}" > mg5_exec_card
 else
     # exactly what MadLAD writes for an NLO run with shower
     printf 'set run_mode 2\nset nb_core %s\nlaunch %s\n' "${NCORES}" "${PROC_NAME}" > mg5_exec_card
