@@ -1,14 +1,18 @@
 #!/bin/bash
-# Submit production tasks as slurm arrays, ARRAY_CHUNK tasks per sbatch call.
+# Submit production tasks as slurm arrays.
 #
 # usage: scripts/submit.sh                 all tasks 1..N (N from N_GEN_TOTAL / EVENTS_PER_JOB)
-#        scripts/submit.sh <first> <last>  a range, e.g. 1 200 for a first tranche
+#        scripts/submit.sh <first> <last>  a range, e.g. 1 2400 for the closure tranche
 #        scripts/submit.sh --list <file>   task ids from a file (written by status.py --missing)
-# Finished tasks exit immediately, so resubmitting a range is safe.
+#
+# Each array element runs TASKS_PER_JOB consecutive tasks (see bundle.sh), so a range is
+# rounded outwards to whole bundles. Finished tasks exit immediately, so that rounding and
+# resubmitting a range are both safe. One sbatch call holds at most ARRAY_CHUNK elements.
 # Add DRYRUN=1 to print the sbatch commands without submitting.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/../config.sh"
 mkdir -p "${WORK}/logs" "${OUTDIR}/raw"
+K="${TASKS_PER_JOB:-1}"
 
 SBATCH=(sbatch --parsable --job-name=ttgen
         --nodes=1 --ntasks=1 --cpus-per-task="${CORES_PER_JOB}" --mem-per-cpu="${MEM_PER_CPU}"
@@ -18,32 +22,38 @@ SBATCH=(sbatch --parsable --job-name=ttgen
 if [[ -n "${SLURM_ACCOUNT}" ]]; then SBATCH+=(--account="${SLURM_ACCOUNT}"); fi
 if [[ -n "${SLURM_PARTITION}" ]]; then SBATCH+=(--partition="${SLURM_PARTITION}"); fi
 run() { if [[ -n "${DRYRUN:-}" ]]; then echo "$*"; else "$@"; fi; }
+# usage: submit_array <array spec> <offset in elements>
+submit_array() {
+    run "${SBATCH[@]}" --array="$1%${ARRAY_THROTTLE}" \
+        --export="ALL,TTGEN_ROOT=${TTGEN_ROOT},OFFSET=$2,TASKS_PER_JOB=${K}" "${TTGEN_ROOT}/scripts/bundle.sh"
+}
 
 if [[ "${1:-}" == "--list" ]]; then
-    # arbitrary ids: one array per chunk-sized block of the 1..N range they fall in
-    mapfile -t IDS < <(sort -n "$2" | uniq)
+    # arbitrary task ids -> the bundles holding them, one array per chunk-sized block
+    mapfile -t UNITS < <(awk -v k="${K}" '{ print int(($1 - 1) / k) + 1 }' "$2" | sort -n | uniq)
+    echo "submit: ${#UNITS[@]} array elements of ${K} task(s) each, from $2"
     declare -A BLOCKS=()
-    for id in "${IDS[@]}"; do
-        block=$(( (id - 1) / ARRAY_CHUNK ))
-        local_id=$(( id - block * ARRAY_CHUNK ))
+    for u in "${UNITS[@]}"; do
+        block=$(( (u - 1) / ARRAY_CHUNK ))
+        local_id=$(( u - block * ARRAY_CHUNK ))
         BLOCKS[${block}]="${BLOCKS[${block}]:+${BLOCKS[${block}]},}${local_id}"
     done
     for block in "${!BLOCKS[@]}"; do
-        run "${SBATCH[@]}" --array="${BLOCKS[${block}]}%${ARRAY_THROTTLE}" \
-            --export="ALL,TTGEN_ROOT=${TTGEN_ROOT},OFFSET=$(( block * ARRAY_CHUNK ))" "${TTGEN_ROOT}/scripts/job.sh"
+        submit_array "${BLOCKS[${block}]}" "$(( block * ARRAY_CHUNK ))"
     done
     exit 0
 fi
 
 FIRST="${1:-1}"
 LAST="${2:-$(ttgen_njobs)}"
-echo "submit: tasks ${FIRST}..${LAST} of $(ttgen_njobs), ${EVENTS_PER_JOB} events each"
-block_first=$(( (FIRST - 1) / ARRAY_CHUNK ))
-block_last=$(( (LAST - 1) / ARRAY_CHUNK ))
+UFIRST=$(( (FIRST - 1) / K + 1 ))
+ULAST=$(( (LAST - 1) / K + 1 ))
+echo "submit: tasks $(( (UFIRST - 1) * K + 1 ))..$(( ULAST * K )) of $(ttgen_njobs), as $(( ULAST - UFIRST + 1 )) array elements of ${K} task(s), ${EVENTS_PER_JOB} events per task"
+block_first=$(( (UFIRST - 1) / ARRAY_CHUNK ))
+block_last=$(( (ULAST - 1) / ARRAY_CHUNK ))
 for (( block = block_first; block <= block_last; block++ )); do
     offset=$(( block * ARRAY_CHUNK ))
-    lo=$(( FIRST > offset + 1 ? FIRST - offset : 1 ))
-    hi=$(( LAST < offset + ARRAY_CHUNK ? LAST - offset : ARRAY_CHUNK ))
-    run "${SBATCH[@]}" --array="${lo}-${hi}%${ARRAY_THROTTLE}" \
-        --export="ALL,TTGEN_ROOT=${TTGEN_ROOT},OFFSET=${offset}" "${TTGEN_ROOT}/scripts/job.sh"
+    lo=$(( UFIRST > offset + 1 ? UFIRST - offset : 1 ))
+    hi=$(( ULAST < offset + ARRAY_CHUNK ? ULAST - offset : ARRAY_CHUNK ))
+    submit_array "${lo}-${hi}" "${offset}"
 done
