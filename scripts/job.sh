@@ -89,7 +89,8 @@ python3 code/scripts/set_card.py run "${PROC_NAME}/Cards/run_card.dat" \
 python3 code/scripts/set_card.py shower "${PROC_NAME}/Cards/shower_card.dat" "rnd_seed=${SEED}"
 
 if [[ "${GRID_MODE}" == "reuse" ]]; then
-    # -o: skip the grid setup and generate from the stored grids; -n: do not recompile.
+    # --only_generation: skip the grid setup and use the stored grids; --nocompile: do not recompile.
+    # (Long options on purpose: in this interface the short -n means --name, not --nocompile.)
     printf 'set run_mode 2\nset nb_core %s\nlaunch %s -i\ngenerate_events --only_generation --nocompile -f\n' "${NCORES}" "${PROC_NAME}" > mg5_exec_card
 else
     # exactly what MadLAD writes for an NLO run with shower
@@ -99,6 +100,23 @@ fi
 # ---- generation ----------------------------------------------------------------
 TG=${SECONDS}
 jexec /app/MG5_aMC/bin/mg5_aMC mg5_exec_card
+
+# MG5 decides by itself whether to shower, from what the process directory last did; a
+# gridpack whose grids came from a parton-level run generates and decays the events but
+# then skips the shower. If no showered file exists yet, run the shower explicitly on
+# the MadSpin-decayed events.
+if [[ -z "$(find "${PROC_NAME}/Events" -path '*_decayed_*' -name '*.hepmc.gz' -print -quit)" ]]; then
+    mapfile -t DECAYED < <(find "${PROC_NAME}/Events" -path '*_decayed_*' -name 'events.lhe.gz')
+    if [[ ${#DECAYED[@]} -ne 1 ]]; then
+        echo "job ${TAG}: expected one MadSpin-decayed event file, found ${#DECAYED[@]}; MadSpin did not run" >&2
+        find "${PROC_NAME}/Events" -maxdepth 2 >&2 || true
+        exit 1
+    fi
+    RUN_NAME=$(basename "$(dirname "${DECAYED[0]}")")
+    echo "job ${TAG}: MG5 did not shower; showering ${RUN_NAME} explicitly"
+    printf 'launch %s -i\nshower %s -f\n' "${PROC_NAME}" "${RUN_NAME}" > mg5_shower_card
+    jexec /app/MG5_aMC/bin/mg5_aMC mg5_shower_card
+fi
 T_GEN=$(( SECONDS - TG ))
 
 # The showered file must come from the MadSpin-decayed run. A HepMC file anywhere
